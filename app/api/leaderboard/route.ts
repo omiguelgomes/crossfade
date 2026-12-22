@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPuzzle } from "@/lib/daily";
 import { computeScore } from "@/lib/score";
 import { redis, redisEnabled } from "@/lib/redis";
+import { seedScores } from "@/lib/seed-scores";
 
 // Global daily leaderboard backed by a Redis REST store (Upstash / Vercel KV).
 // If no store is configured the API reports `enabled: false` and the UI falls
@@ -29,7 +30,7 @@ function clampName(name: unknown): string {
 export async function GET(req: NextRequest) {
   const number = Number(req.nextUrl.searchParams.get("n"));
   if (!redisEnabled) return NextResponse.json({ enabled: false, entries: [] });
-  if (!Number.isFinite(number)) {
+  if (!Number.isSafeInteger(number) || number < 1) {
     return NextResponse.json({ enabled: true, entries: [] });
   }
   try {
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
     const entries = (ids ?? [])
       .map((id) => detailMap.get(id))
       .filter((e): e is Entry => Boolean(e))
+      .concat(seedScores(number, Date.now()))
       .sort(
         (a, b) =>
           b.score - a.score || a.hops - b.hops || a.hints - b.hints || a.ts - b.ts,

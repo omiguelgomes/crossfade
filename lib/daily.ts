@@ -12,7 +12,7 @@ export interface Puzzle {
 
 // Deterministic PRNG (mulberry32) so a given day yields the same puzzle for
 // everyone, with no server involved.
-function mulberry32(seed: number) {
+export function mulberry32(seed: number) {
   let a = seed >>> 0;
   return () => {
     a |= 0;
@@ -27,6 +27,12 @@ function mulberry32(seed: number) {
 export function puzzleNumber(date = new Date()): number {
   const local = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return Math.floor((local - EPOCH) / DAY_MS) + 1;
+}
+
+// UTC midnight at the start of a puzzle's day. Players east of UTC reach that
+// puzzle earlier, players west of it later.
+export function puzzleDayStart(number: number): number {
+  return EPOCH + (number - 1) * DAY_MS;
 }
 
 // Endpoints should be recognisable, so only pick artists with a few collabs.

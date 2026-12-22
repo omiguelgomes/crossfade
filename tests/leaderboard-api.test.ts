@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getPuzzle } from "@/lib/daily";
+import { getPuzzle, puzzleDayStart } from "@/lib/daily";
 
 const DAY = 42;
 const { par } = getPuzzle(DAY);
@@ -75,6 +75,25 @@ describe("POST", () => {
 });
 
 describe("GET", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Before any seed score for the day has appeared.
+    vi.setSystemTime(puzzleDayStart(DAY - 1));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("fills the board with seed scores as the day goes on", async () => {
+    vi.setSystemTime(puzzleDayStart(DAY + 1));
+    redis.mockImplementation(async () => Response.json([{ result: [] }, { result: [] }]));
+    const { GET } = await loadRoute();
+    const { entries } = await (await GET(get())).json();
+    expect(entries.length).toBeGreaterThanOrEqual(8);
+    const scores = entries.map((e: { score: number }) => e.score);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  });
+
   it("sorts by score, then by who got there first", async () => {
     const entry = (name: string, score: number, ts: number) =>
       JSON.stringify({ name, hops: par, hints: 0, score, ts });
