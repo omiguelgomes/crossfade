@@ -29,13 +29,12 @@ export async function submitScore(
   name: string,
   hops: number,
   hints: number,
-  par: number,
 ): Promise<boolean> {
   try {
     const res = await fetch("/api/leaderboard", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ number, name, hops, hints, par, cid: getClientId() }),
+      body: JSON.stringify({ number, name, hops, hints, cid: getClientId() }),
     });
     if (!res.ok) return false;
     const json = (await res.json()) as { ok?: boolean; enabled?: boolean };
