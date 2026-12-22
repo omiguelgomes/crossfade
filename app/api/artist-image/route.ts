@@ -44,21 +44,31 @@ export async function GET(req: NextRequest) {
 
   const key = `cf:img:${id}`;
 
-  try {
-    if (cacheEnabled) {
+  // The cache is best effort: if Redis is down, carry on to a live lookup.
+  if (cacheEnabled) {
+    try {
       const [cached] = (await redis([["GET", key]])) as [string | null];
       if (cached !== null && cached !== undefined) {
         return NextResponse.json({ url: cached === MISS ? null : cached });
       }
+    } catch {
+      // cache unavailable
     }
+  }
 
-    const url = await fromDeezer(name);
-
-    if (cacheEnabled) {
-      await redis([["SET", key, url ?? MISS, "EX", CACHE_TTL]]);
-    }
-    return NextResponse.json({ url });
+  let url: string | null;
+  try {
+    url = await fromDeezer(name);
   } catch {
     return NextResponse.json({ url: null });
   }
+
+  if (cacheEnabled) {
+    try {
+      await redis([["SET", key, url ?? MISS, "EX", CACHE_TTL]]);
+    } catch {
+      // cache unavailable
+    }
+  }
+  return NextResponse.json({ url });
 }

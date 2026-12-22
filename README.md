@@ -69,4 +69,4 @@ npm run lint
 npm run typecheck
 ```
 
-The tests cover the parts where a bug would quietly ruin a puzzle: the graph has no dead ends or colliding artist ids, a thousand consecutive daily puzzles are solvable within the promised 3 to 4 songs, following hints always reaches the target in par, and streaks and scores add up. The leaderboard API is tested against a stubbed Redis, including rejecting runs shorter than the shortest path. GitHub Actions runs all of it, plus a production build, on every pull request.
+The tests cover the parts where a bug would quietly ruin a puzzle: the graph has no dead ends or colliding artist ids, a thousand consecutive daily puzzles are solvable within the promised 3 to 4 songs, following hints always reaches the target in par, and streaks and scores add up. The leaderboard API is tested against a stubbed Redis, including rejecting runs shorter than the shortest path, and artist photos are checked to survive a Redis outage. GitHub Actions runs all of it, plus a production build, on every pull request.

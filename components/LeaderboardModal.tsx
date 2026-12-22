@@ -130,7 +130,13 @@ function LeaderboardPanel({ number, playerName, onSaveName, myResult }: Leaderbo
         </div>
       )}
 
-      {!loading && board?.enabled && entries.length === 0 && (
+      {!loading && board?.enabled && board.error && (
+        <p className="py-6 text-center text-sm text-faint">
+          Couldn&apos;t load the board. Try again later.
+        </p>
+      )}
+
+      {!loading && board?.enabled && !board.error && entries.length === 0 && (
         <p className="py-6 text-center text-sm text-faint">
           No scores yet. Be the first to link today&apos;s pair.
         </p>
