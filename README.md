@@ -1,5 +1,7 @@
 # Crossfade
 
+[![CI](https://github.com/omiguelgomes/crossfade/actions/workflows/ci.yml/badge.svg)](https://github.com/omiguelgomes/crossfade/actions/workflows/ci.yml)
+
 A daily music puzzle. You get two artists and connect them by naming songs, where every song is a real collaboration that hands you off to the next artist. One puzzle a day, plus custom challenges you can send to a friend.
 
 Live: https://crossfade-seven.vercel.app
@@ -51,11 +53,20 @@ npm run dev
 
 Then open http://localhost:3000.
 
-To enable the leaderboard and cached artist images, add Redis REST credentials to `.env.local`:
+The leaderboard and cached artist images need Redis REST credentials. Copy the example file and fill it in:
 
-```
-KV_REST_API_URL=...
-KV_REST_API_TOKEN=...
+```bash
+cp .env.example .env.local
 ```
 
 (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` also work.)
+
+## Tests
+
+```bash
+npm test            # unit tests (Vitest)
+npm run lint
+npm run typecheck
+```
+
+The tests cover the parts where a bug would quietly ruin a puzzle: the graph has no dead ends or colliding artist ids, a thousand consecutive daily puzzles are solvable within the promised 3 to 4 songs, following hints always reaches the target in par, and streaks and scores add up. The leaderboard API is tested against a stubbed Redis, including rejecting runs shorter than the shortest path. GitHub Actions runs all of it, plus a production build, on every pull request.
