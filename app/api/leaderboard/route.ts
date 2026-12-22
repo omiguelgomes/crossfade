@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getPuzzle } from "@/lib/daily";
 import { computeScore } from "@/lib/score";
 
 // Global daily leaderboard backed by a Redis REST store (Upstash / Vercel KV).
@@ -88,7 +89,6 @@ export async function POST(req: NextRequest) {
     name?: string;
     hops?: number;
     hints?: number;
-    par?: number;
   };
   try {
     body = await req.json();
@@ -97,15 +97,19 @@ export async function POST(req: NextRequest) {
   }
   const number = Number(body.number);
   const hops = Number(body.hops);
-  const hints = Math.max(0, Number(body.hints) || 0);
-  const par = Math.max(1, Number(body.par) || hops);
+  const hints = Number(body.hints ?? 0);
   const cid = String(body.cid ?? "").slice(0, 64);
   const name = clampName(body.name) || "Anonymous";
-  if (!Number.isFinite(number) || !Number.isFinite(hops) || hops <= 0 || !cid) {
+  if (!Number.isSafeInteger(number) || number < 1 || !cid) {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
 
-  // Higher score is better; recomputed server-side so it can't be tampered with.
+  // Par comes from the puzzle itself, never from the client, and nobody can beat
+  // the shortest path. The songs and hints are still self-reported.
+  const { par } = getPuzzle(number);
+  if (!Number.isSafeInteger(hops) || hops < par || !Number.isSafeInteger(hints) || hints < 0) {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
   const score = computeScore(hops, hints, par);
   const entry: Entry = { name, hops, hints, score, ts: Date.now() };
 

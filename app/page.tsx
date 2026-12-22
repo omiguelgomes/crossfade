@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Lightbulb, ArrowUUpLeft, Flag, MusicNote, ArrowRight } from "@phosphor-icons/react";
 import { motion, AnimatePresence } from "motion/react";
 import { ArtistId, distance, getName, hintStep, Move, shortestPath } from "@/lib/graph";
@@ -42,20 +42,77 @@ function haptic(pattern: number | number[]) {
   if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
 }
 
+interface Session {
+  isDaily: boolean;
+  number: number;
+  puzzle: Puzzle;
+  chain: ArtistId[];
+  status: GameStatus;
+  hintsUsed: number;
+}
+
+// Work out what to play from the URL, localStorage and the player's local date.
+// Browser only: the server knows none of these.
+function loadSession(): Session {
+  const custom = decodeChallenge(window.location.search);
+  if (custom) {
+    return {
+      isDaily: false,
+      number: 0,
+      puzzle: custom,
+      chain: [custom.start],
+      status: "playing",
+      hintsUsed: 0,
+    };
+  }
+
+  const { number, ...puzzle } = getDailyPuzzle();
+  const saved = loadGame(number);
+  const resumable = saved && saved.par === puzzle.par && saved.chain[0] === puzzle.start;
+  return {
+    isDaily: true,
+    number,
+    puzzle,
+    chain: resumable ? saved.chain : [puzzle.start],
+    status: resumable ? saved.status : "playing",
+    hintsUsed: resumable ? saved.hintsUsed : 0,
+  };
+}
+
+const subscribeNever = () => () => {};
+
 export default function Home() {
-  const [ready, setReady] = useState(false);
-  const [isDaily, setIsDaily] = useState(true);
-  const [number, setNumber] = useState(0);
-  const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
-  const [chain, setChain] = useState<ArtistId[]>([]);
-  const [status, setStatus] = useState<GameStatus>("playing");
-  const [hintsUsed, setHintsUsed] = useState(0);
+  // False on the server and while hydrating, true from then on.
+  const inBrowser = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+
+  if (!inBrowser) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <div className="h-6 w-6 animate-pulse rounded-full bg-surface-2" />
+      </div>
+    );
+  }
+  return <Game />;
+}
+
+function Game() {
+  const [initial] = useState(loadSession);
+  const [isDaily, setIsDaily] = useState(initial.isDaily);
+  const [number, setNumber] = useState(initial.number);
+  const [puzzle, setPuzzle] = useState<Puzzle>(initial.puzzle);
+  const [chain, setChain] = useState<ArtistId[]>(initial.chain);
+  const [status, setStatus] = useState<GameStatus>(initial.status);
+  const [hintsUsed, setHintsUsed] = useState(initial.hintsUsed);
   const [hint, setHint] = useState<Move | null>(null);
-  const [stats, setStats] = useState<Stats>(getStats());
-  const [playerName, setPlayerName] = useState("");
+  const [stats, setStats] = useState<Stats>(getStats);
+  const [playerName, setPlayerName] = useState(getPlayerName);
 
   const [toast, setToast] = useState<ToastMsg | null>(null);
-  const [howTo, setHowTo] = useState(false);
+  const [howTo, setHowTo] = useState(() => initial.isDaily && !hasSeenHowTo());
   const [showStats, setShowStats] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
   const [create, setCreate] = useState(false);
@@ -63,7 +120,7 @@ export default function Home() {
   const [msLeft, setMsLeft] = useState(0);
   const [giveUpArmed, setGiveUpArmed] = useState(false);
 
-  const recorded = useRef(false);
+  const recorded = useRef(initial.isDaily && initial.status !== "playing");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -73,50 +130,15 @@ export default function Home() {
     toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
-  // ---- init (client-only; reads URL, localStorage, local date) ----
-  useEffect(() => {
-    const custom = decodeChallenge(window.location.search);
-    if (custom) {
-      setIsDaily(false);
-      setPuzzle(custom);
-      setNumber(0);
-      setChain([custom.start]);
-      setStatus("playing");
-      setHintsUsed(0);
-      recorded.current = false;
-    } else {
-      const daily = getDailyPuzzle();
-      setIsDaily(true);
-      setPuzzle({ start: daily.start, end: daily.end, par: daily.par });
-      setNumber(daily.number);
-      const saved = loadGame(daily.number);
-      if (saved && saved.par === daily.par && saved.chain[0] === daily.start) {
-        setChain(saved.chain);
-        setStatus(saved.status);
-        setHintsUsed(saved.hintsUsed);
-        recorded.current = saved.status !== "playing";
-      } else {
-        setChain([daily.start]);
-        setStatus("playing");
-        setHintsUsed(0);
-        recorded.current = false;
-      }
-      if (!hasSeenHowTo()) setHowTo(true);
-    }
-    setStats(getStats());
-    setPlayerName(getPlayerName());
-    setReady(true);
-  }, []);
-
   // ---- persist daily progress ----
   useEffect(() => {
-    if (!ready || !isDaily || !puzzle) return;
+    if (!isDaily) return;
     saveGame({ number, chain, status, hintsUsed, par: puzzle.par });
-  }, [ready, isDaily, number, chain, status, hintsUsed, puzzle]);
+  }, [isDaily, number, chain, status, hintsUsed, puzzle]);
 
   const reached = status === "won";
   const tip = chain[chain.length - 1];
-  const hopsUsed = reached ? chain.length : puzzle?.par ?? 0;
+  const hopsUsed = reached ? chain.length : puzzle.par;
 
   const openEnd = useCallback(() => {
     setMsLeft(msUntilTomorrow());
@@ -125,14 +147,14 @@ export default function Home() {
 
   const submitIfPossible = useCallback(
     (name: string, hops: number, hints: number) => {
-      if (isDaily && name && puzzle) submitScore(number, name, hops, hints, puzzle.par);
+      if (isDaily && name) submitScore(number, name, hops, hints);
     },
-    [isDaily, number, puzzle],
+    [isDaily, number],
   );
 
   const play = useCallback(
     (move: Move) => {
-      if (status !== "playing" || !puzzle) return;
+      if (status !== "playing") return;
       const to = move.to;
       setHint(null);
       if (to === puzzle.end) {
@@ -160,7 +182,7 @@ export default function Home() {
   }, [status, chain.length]);
 
   const requestHint = useCallback(() => {
-    if (status !== "playing" || !puzzle) return;
+    if (status !== "playing") return;
     const step = hintStep(tip, puzzle.end);
     if (!step) return;
     setHint(step);
@@ -170,7 +192,7 @@ export default function Home() {
   }, [status, puzzle, tip, showToast]);
 
   const giveUp = useCallback(() => {
-    if (status !== "playing" || !puzzle) return;
+    if (status !== "playing") return;
     if (!giveUpArmed) {
       setGiveUpArmed(true);
       showToast("Tap again to reveal the shortest link", "info");
@@ -212,13 +234,9 @@ export default function Home() {
     [reached, chain.length, hintsUsed, submitIfPossible],
   );
 
-  const solution = useMemo(
-    () => (puzzle ? shortestPath(puzzle.start, puzzle.end) : null),
-    [puzzle],
-  );
+  const solution = useMemo(() => shortestPath(puzzle.start, puzzle.end), [puzzle]);
 
   const shareText = useMemo(() => {
-    if (!puzzle) return "";
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     const perfect = reached && hopsUsed === puzzle.par && hintsUsed === 0;
     const score = computeScore(hopsUsed, hintsUsed, puzzle.par);
@@ -235,21 +253,13 @@ export default function Home() {
   }, [puzzle, number, reached, hopsUsed, hintsUsed]);
 
   const challengeUrl = useMemo(() => {
-    if (!puzzle || typeof window === "undefined") return null;
+    if (typeof window === "undefined") return null;
     return `${window.location.origin}/${encodeChallenge(puzzle.start, puzzle.end)}`;
   }, [puzzle]);
 
   function closeHowTo() {
     setHowTo(false);
     markSeenHowTo();
-  }
-
-  if (!ready || !puzzle) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <div className="h-6 w-6 animate-pulse rounded-full bg-surface-2" />
-      </div>
-    );
   }
 
   const songsSoFar = chain.length - 1;

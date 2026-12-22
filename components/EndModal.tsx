@@ -5,18 +5,18 @@ import { Star, ShareNetwork, ChartBar, Sparkle, Trophy } from "@phosphor-icons/r
 import { motion } from "motion/react";
 import { Modal } from "./Modal";
 
-function useCountdown(msLeft: number) {
+// Mounted each time the modal opens, so it always starts from a fresh msLeft.
+function Countdown({ msLeft }: { msLeft: number }) {
   const [ms, setMs] = useState(msLeft);
   useEffect(() => {
-    setMs(msLeft);
     const t = setInterval(() => setMs((m) => Math.max(0, m - 1000)), 1000);
     return () => clearInterval(t);
-  }, [msLeft]);
+  }, []);
   const h = Math.floor(ms / 3_600_000);
   const m = Math.floor((ms % 3_600_000) / 60_000);
   const s = Math.floor((ms % 60_000) / 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(h)}:${pad(m)}:${pad(s)}`;
+  return <>{`${pad(h)}:${pad(m)}:${pad(s)}`}</>;
 }
 
 export function EndModal({
@@ -58,7 +58,6 @@ export function EndModal({
   onLeaderboard: () => void;
   onCopied: (what: string) => void;
 }) {
-  const countdown = useCountdown(msLeft);
   const over = hopsUsed - par;
   const stars = won ? (score >= 100 ? 3 : score >= 80 ? 2 : score >= 50 ? 1 : 0) : 0;
   const title = won
@@ -179,7 +178,9 @@ export function EndModal({
         {isDaily && (
           <div className="mt-6 border-t border-line pt-4 text-center">
             <p className="text-xs text-faint">Next crossfade in</p>
-            <p className="tabular mt-1 text-2xl font-semibold text-ink">{countdown}</p>
+            <p className="tabular mt-1 text-2xl font-semibold text-ink">
+              <Countdown msLeft={msLeft} />
+            </p>
           </div>
         )}
       </div>

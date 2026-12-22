@@ -18,15 +18,18 @@ function apply(theme: Theme) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", CHROME[theme]);
 }
 
+// The head script has already applied the stored choice by the time this renders.
+function currentTheme(): Theme {
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+
 export function ThemeToggle() {
   const reduce = useReducedMotion();
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>(currentTheme);
 
   useEffect(() => {
-    const stored = localStorage.getItem(KEY);
-    const next: Theme = stored === "light" ? "light" : "dark";
-    setTheme(next);
-    apply(next); // sync meta colour with what the head script already set
+    apply(currentTheme()); // sync meta colour with what the head script already set
   }, []);
 
   function toggle() {

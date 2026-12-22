@@ -55,7 +55,8 @@ function write(key: string, value: unknown) {
 }
 
 export function getStats(): Stats {
-  return read<Stats>(STATS_KEY, EMPTY_STATS);
+  // Copy the fallback: recordDaily mutates what it gets back.
+  return read<Stats>(STATS_KEY, structuredClone(EMPTY_STATS));
 }
 
 // Record a finished daily game. Only the first completion of a given number
