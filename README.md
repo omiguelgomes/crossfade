@@ -32,7 +32,7 @@ The artists and their links live in a hand-authored edge list (`lib/graph-data.t
 - Phosphor for icons
 - Redis (Upstash or Vercel KV) over its REST API for the leaderboard and cached artist images
 
-The leaderboard and artist photos are optional. Without the Redis credentials the app still plays; it skips the global board and falls back to generated monogram avatars.
+The leaderboard and artist photos are optional. Without the Redis credentials the app still plays; it skips the global board and falls back to generated monogram avatars. A daily Vercel schedule writes to Redis so a free database is not archived during quiet spells.
 
 ## Theming
 

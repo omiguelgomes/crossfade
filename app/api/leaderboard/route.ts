@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPuzzle } from "@/lib/daily";
 import { computeScore } from "@/lib/score";
+import { redis, redisEnabled } from "@/lib/redis";
 
 // Global daily leaderboard backed by a Redis REST store (Upstash / Vercel KV).
 // If no store is configured the API reports `enabled: false` and the UI falls
 // back to a local-only view — the game never breaks.
-
-const URL_ENV = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOKEN_ENV = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-
-const enabled = Boolean(URL_ENV && TOKEN_ENV);
 
 interface Entry {
   name: string;
@@ -17,22 +13,6 @@ interface Entry {
   hints: number;
   score: number;
   ts: number;
-}
-
-// Run Redis commands through the Upstash REST pipeline endpoint.
-async function redis(commands: (string | number)[][]): Promise<unknown[]> {
-  const res = await fetch(`${URL_ENV}/pipeline`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${TOKEN_ENV}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`redis ${res.status}`);
-  const json = (await res.json()) as { result: unknown }[];
-  return json.map((r) => r.result);
 }
 
 const setKey = (n: number) => `cf:lb:${n}`;
@@ -48,7 +28,7 @@ function clampName(name: unknown): string {
 
 export async function GET(req: NextRequest) {
   const number = Number(req.nextUrl.searchParams.get("n"));
-  if (!enabled) return NextResponse.json({ enabled: false, entries: [] });
+  if (!redisEnabled) return NextResponse.json({ enabled: false, entries: [] });
   if (!Number.isFinite(number)) {
     return NextResponse.json({ enabled: true, entries: [] });
   }
@@ -82,7 +62,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!enabled) return NextResponse.json({ enabled: false });
+  if (!redisEnabled) return NextResponse.json({ enabled: false });
   let body: {
     number?: number;
     cid?: string;
